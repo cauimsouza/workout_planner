@@ -360,11 +360,11 @@
             root.innerHTML = '<p class="muted">Couldn\'t load your program. Connect to the internet and reload.</p>';
             return;
         }
-        const screen = !active ? 'start' : active.paused ? 'paused' : active.finished ? 'finished' : `step-${active.index}`;
+        // A paused session waits on the start screen, in a card with Resume and Cancel.
+        const screen = !active || active.paused ? 'start' : active.finished ? 'finished' : `step-${active.index}`;
         if (screen === 'finished') renderFinished(root);
-        else if (screen === 'paused') renderPaused(root);
-        else if (active) renderStep(root);
-        else renderStart(root);
+        else if (screen === 'start') renderStart(root);
+        else renderStep(root);
 
         // Focus mode: while a session is running, the tab bar gives way to a bar with Back/Skip/Next.
         document.body.classList.toggle('in-session', Boolean(active) && !active.paused);
@@ -403,22 +403,43 @@
             </div>`;
     }
 
-    // Paused: the session stays saved; the tab bar comes back so other pages can be used.
-    function renderPaused(root) {
+    // Paused: the session stays saved on the phone (with what's typed on the current exercise),
+    // and the start screen shows this card at its top, with Resume and Cancel. The tab bar comes back.
+    function resumeCardHtml() {
+        if (!active || !active.paused) return '';
         const done = active.entries.filter(Boolean).length;
-        root.innerHTML = `
-            <div class="wz-eyebrow">Session paused</div>
-            <h2 class="wz-title">${esc(active.day_name)}<span class="wz-subtitle">Week ${active.week} · exercise ${active.index + 1} of ${active.slots.length} · ${done} logged</span></h2>
-            <div class="wz-progress">${progressSegments()}</div>
-            <button type="button" class="wz-primary" id="wz-resume">Resume</button>
-            <div class="wz-footer"><button type="button" class="link-button" id="wz-cancel">${active.editing ? 'Stop editing' : 'Cancel session'}</button></div>
-        `;
-        root.querySelector('#wz-resume').addEventListener('click', () => {
-            active.paused = false;
-            store(ACTIVE_KEY, active);
-            render();
-        });
-        root.querySelector('#wz-cancel').addEventListener('click', cancelSession);
+        return `
+            <div class="resume-card">
+                <div class="resume-text">
+                    <div class="wz-eyebrow">${active.editing ? 'Editing' : 'In progress'}</div>
+                    <div class="resume-title">${esc(active.day_name)}</div>
+                    <div class="resume-meta">Week ${active.week} · exercise ${active.index + 1} of ${active.slots.length} · ${done} logged</div>
+                </div>
+                <div class="resume-actions">
+                    <button type="button" id="wz-resume">Resume</button>
+                    <button type="button" class="link-button" id="wz-cancel">${active.editing ? 'Stop editing' : 'Cancel'}</button>
+                </div>
+            </div>`;
+    }
+
+    function resumeSession() {
+        active.paused = false;
+        store(ACTIVE_KEY, active);
+        render();
+    }
+
+    // Before starting or editing another session while one is paused. Exercises confirmed with
+    // Next are already saved, so leaving only drops the exercise in progress.
+    function leavePausedSession() {
+        if (!active) return true;
+        const anySaved = active.entries.some(Boolean);
+        const question = active.editing ? `Stop editing ${active.day_name}?`
+            : anySaved ? `Leave the ${active.day_name} session you're in? What you've logged in it is kept.`
+            : `Leave the ${active.day_name} session you're in? Nothing has been logged in it yet.`;
+        if (!confirm(question)) return false;
+        active = null;
+        store(ACTIVE_KEY, null);
+        return true;
     }
 
     async function cancelSession() {
@@ -520,6 +541,7 @@
         }).join('');
 
         root.innerHTML = `
+            ${resumeCardHtml()}
             <form id="wz-start">
                 <h2 class="wz-title">${WEEKDAY_NAMES[todayWeekday]}<span class="wz-subtitle">${formatDay(todayISO())}</span></h2>
                 <div class="day-picker">${dayButtons}</div>
@@ -546,6 +568,7 @@
         let suggestedNewCycle = false; // The selected day moves on to a new cycle anyway
         const currentCycle = () => (data.sessions.length ? Math.max(...data.sessions.map((s) => s.cycle)) : 1);
         const selectedDay = () => data.days.find((d) => d.id === selectedId);
+        const isPausedSession = (day) => Boolean(active) && active.day_id === day.id && active.cycle === cycle && active.week === week;
 
         // One segment per week: done (this day already logged that week of the cycle), skipped
         // (the program has moved past that week without this day being logged), selected, or upcoming.
@@ -590,6 +613,15 @@
             root.querySelector('#wz-date-label').hidden = Boolean(logged);
             const note = root.querySelector('#wz-logged-note');
             note.hidden = !logged;
+            if (isPausedSession(day)) {
+                root.querySelector('#wz-date-label').hidden = true;
+                note.hidden = false;
+                note.innerHTML = '<span class="chip">In progress</span>';
+                root.querySelector('#wz-preview').innerHTML = '';
+                root.querySelector('#wz-start-button').textContent = 'Resume';
+                root.querySelector('#wz-start-button').classList.remove('edit-mode');
+                return;
+            }
             if (logged) {
                 note.innerHTML = `<span class="chip best">Logged</span> on ${formatDay(logged.date)}`;
                 root.querySelector('#wz-preview').innerHTML = logged.entries.map((e) => `
@@ -632,11 +664,20 @@
             button.addEventListener('click', () => selectDay(parseInt(button.dataset.day, 10)));
         });
         selectDay(selectedId);
+        if (active && active.paused) {
+            root.querySelector('#wz-resume').addEventListener('click', resumeSession);
+            root.querySelector('#wz-cancel').addEventListener('click', cancelSession);
+        }
 
         root.querySelector('#wz-start').addEventListener('submit', (event) => {
             event.preventDefault();
             const day = selectedDay();
             const logged = loggedSession(day.id, cycle, week);
+            if (isPausedSession(day)) {
+                resumeSession();
+                return;
+            }
+            if (!leavePausedSession()) return;
             if (logged) {
                 editLoggedSession(logged);
                 return;
@@ -672,7 +713,7 @@
                     <input type="${inputmode === 'decimal' ? 'text' : 'number'}" id="${id}" inputmode="${inputmode}" autocomplete="off"
                         ${min !== undefined ? `data-min="${min}"` : ''} ${max !== undefined ? `data-max="${max}"` : ''}
                         ${required ? 'required' : ''} ${placeholder ? `placeholder="${placeholder}"` : ''}
-                        data-start-at="${startAt ?? ''}" value="${value ?? ''}">
+                        data-start-at="${startAt ?? ''}" value="${esc(value ?? '')}">
                     <button type="button" data-target="${id}" data-step="${step}" aria-label="Increase ${name}">+</button>
                 </div>
             </div>`;
@@ -768,13 +809,16 @@
     function renderStep(root, chosenMovement) {
         const slot = active.slots[active.index];
         const existing = active.entries[active.index];
-        const movement = chosenMovement || (existing ? existing.movement : defaultMovement(slot));
+        // Values typed on this exercise but not confirmed yet, kept across pausing and reloads.
+        const draft = active.draft && active.draft.index === active.index ? active.draft : null;
+        const movement = chosenMovement || (draft ? draft.movement : existing ? existing.movement : defaultMovement(slot));
         const info = stepInfo(movement);
         const total = active.slots.length;
 
-        // Prefill: what was entered before (when going back), else plan targets and suggested/previous load.
+        // Prefill: what was typed before pausing, what was entered before (when going back), else
+        // plan targets and suggested/previous load.
         const keepExisting = existing && existing.movement === movement;
-        const values = keepExisting ? existing : {
+        const values = draft && draft.movement === movement ? draft : keepExisting ? existing : {
             sets: info.target.sets,
             reps: info.target.reps,
             weight: info.suggested !== null ? info.suggested : (info.refEntry ? info.refEntry.weight : ''),
@@ -843,6 +887,13 @@
             <div class="wz-footer"><button type="button" class="link-button" id="wz-cancel">${active.editing ? 'Stop editing' : 'Cancel session'}</button></div>
         `;
 
+        // Keep what's typed on the phone as it changes, as text, so it survives pausing and reloads.
+        const saveDraft = () => {
+            const read = (id) => root.querySelector(`#${id}`).value;
+            active.draft = { index: active.index, movement, sets: read('wz-sets'), reps: read('wz-reps'), weight: read('wz-weight'), rpe: read('wz-rpe') };
+            store(ACTIVE_KEY, active);
+        };
+        root.querySelector('#wz-form').addEventListener('input', saveDraft);
         root.querySelectorAll('.stepper-control button').forEach((button) => {
             button.addEventListener('click', () => {
                 const input = root.querySelector(`#${button.dataset.target}`);
@@ -853,15 +904,21 @@
                 if (input.dataset.min !== undefined) value = Math.max(parseFloat(input.dataset.min), value);
                 if (input.dataset.max !== undefined) value = Math.min(parseFloat(input.dataset.max), value);
                 input.value = String(Math.round(value * 100) / 100);
+                saveDraft();
             });
         });
         const videoButton = root.querySelector('#wz-video');
         if (videoButton) videoButton.addEventListener('click', () => openVideo(videoUrl, movement));
         const movementSelect = root.querySelector('#wz-movement');
         if (movementSelect) {
-            movementSelect.addEventListener('change', () => renderStep(root, movementSelect.value));
+            movementSelect.addEventListener('change', () => {
+                active.draft = null; // Another movement gets its own targets and load
+                store(ACTIVE_KEY, active);
+                renderStep(root, movementSelect.value);
+            });
         }
         root.querySelector('#wz-back').addEventListener('click', () => {
+            active.draft = null;
             active.index = Math.max(0, active.index - 1);
             active.just_done = null;
             store(ACTIVE_KEY, active);
@@ -869,6 +926,7 @@
             render();
         });
         root.querySelector('#wz-pause').addEventListener('click', () => {
+            saveDraft(); // Also keeps a movement variant picked without typing anything
             active.paused = true;
             store(ACTIVE_KEY, active);
             render();
@@ -903,6 +961,7 @@
     function advance() {
         if (status.kind === 'error') setStatus('', '');
         active.just_done = active.entries[active.index] ? active.index : null;
+        active.draft = null;
         active.index += 1;
         if (active.index >= active.slots.length) {
             active.index = active.slots.length - 1;

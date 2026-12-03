@@ -51,7 +51,9 @@ the weight on the belt.
   saved as you go, and a summary at the end compares your loads with the reference session and
   marks new best estimated 1RMs. Movements with a video link have a **Video** button: YouTube
   videos play in a panel over the exercise (from the link's start time, if it has one), so what
-  you've typed stays put; other links open in a new tab. Picking a week you've already logged shows what you did, with an
+  you've typed stays put; other links open in a new tab. **Pause** takes you back to the start
+  screen, where a card lets you resume the session where you left off, values typed on the current
+  exercise included. Picking a week you've already logged shows what you did, with an
   **Edit session** button; sessions can also be edited from History.
 - **Program editor:** workout days as cards. Movements come from a searchable list, so names can't
   be mistyped; each exercise has sets × reps and RPE per week. Days can be duplicated, which is

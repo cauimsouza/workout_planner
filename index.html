@@ -576,6 +576,40 @@
         .week-block {
             margin-bottom: 1rem;
         }
+        /* A paused session, at the top of the start screen */
+        .resume-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.9rem 1rem;
+            margin-bottom: 1.25rem;
+            border-radius: 1rem;
+            background: var(--accent-soft);
+        }
+        .resume-card .wz-eyebrow {
+            margin-bottom: 0.1rem;
+        }
+        .resume-title {
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        .resume-meta {
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
+        .resume-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.4rem;
+            flex-shrink: 0;
+        }
+        .resume-actions button:not(.link-button) {
+            width: auto;
+            margin: 0;
+            padding: 0.5rem 1.2rem;
+        }
         .week-heading {
             display: flex;
             justify-content: space-between;
