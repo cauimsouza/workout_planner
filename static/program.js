@@ -649,6 +649,10 @@
                 </label>
                 <small class="picker-hint" id="movement-editor-hint" aria-live="polite"></small>
                 <label class="movement-editor-switch"><input type="checkbox" role="switch" id="movement-editor-dip-belt"> Dip belt (load is added to bodyweight)</label>
+                <label class="movement-editor-video">Video <span class="muted">(optional)</span>
+                    <input type="url" id="movement-editor-video" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+                           placeholder="YouTube link showing how to do it">
+                </label>
                 <p class="muted movement-editor-usage" id="movement-editor-usage"></p>
                 <div class="failure-message" id="movement-editor-error" hidden></div>
                 <div class="editor-secondary">
@@ -694,6 +698,7 @@
         sheet.querySelector('#movement-editor-name').value = name || '';
         sheet.querySelector('#movement-editor-dip-belt').checked = Boolean(data().movements[name] && data().movements[name].dip_belt);
         sheet.querySelector('#movement-editor-dip-belt').disabled = false;
+        sheet.querySelector('#movement-editor-video').value = (data().movements[name] && data().movements[name].video_url) || '';
         sheet.querySelector('#movement-editor-hint').textContent = '';
         sheet.querySelector('#movement-editor-error').hidden = true;
         sheet.querySelector('#movement-editor-save').textContent = creating ? 'Create' : 'Save';
@@ -731,11 +736,27 @@
         } catch (e) { /* Offline: saving will say so */ }
     }
 
+    // The video link typed in the movement editor, with https:// added to a bare "youtu.be/...".
+    // Returns [url or null, problem].
+    function editorVideoUrl(sheet) {
+        const url = sheet.querySelector('#movement-editor-video').value.trim();
+        if (!url || /^https?:\/\//i.test(url)) return [url || null, null];
+        if (/^[\w-]+(\.[\w-]+)+(\/|$)/.test(url)) return [`https://${url}`, null];
+        return [null, 'The video link should look like https://youtu.be/…'];
+    }
+
     async function createFromEditor(sheet) {
         const errorBox = sheet.querySelector('#movement-editor-error');
+        const [videoUrl, problem] = editorVideoUrl(sheet);
+        if (problem) {
+            errorBox.textContent = problem;
+            errorBox.hidden = false;
+            return;
+        }
         const [created, failure] = await send('/api/movements', {
             name: sheet.querySelector('#movement-editor-name').value.trim(),
             dip_belt: sheet.querySelector('#movement-editor-dip-belt').checked,
+            video_url: videoUrl,
         });
         if (failure) {
             errorBox.textContent = failure;
@@ -834,10 +855,17 @@
             await createFromEditor(sheet);
             return;
         }
+        const [videoUrl, problem] = editorVideoUrl(sheet);
+        if (problem) {
+            errorBox.textContent = problem;
+            errorBox.hidden = false;
+            return;
+        }
         const payload = {
             old_name: old,
             new_name: sheet.querySelector('#movement-editor-name').value.trim(),
             dip_belt: sheet.querySelector('#movement-editor-dip-belt').checked,
+            video_url: videoUrl,
             merge: save.textContent === 'Merge',
         };
         save.setAttribute('aria-busy', 'true');

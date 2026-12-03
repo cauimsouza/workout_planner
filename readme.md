@@ -49,7 +49,9 @@ the weight on the belt.
 - **Guided sessions:** one exercise per screen with the target, last time, suggested load, and
   +/− steppers for sets, reps, load and RPE. Back/Skip/Next stay within thumb reach. Each step is
   saved as you go, and a summary at the end compares your loads with the reference session and
-  marks new best estimated 1RMs. Picking a week you've already logged shows what you did, with an
+  marks new best estimated 1RMs. Movements with a video link have a **Video** button: YouTube
+  videos play in a panel over the exercise (from the link's start time, if it has one), so what
+  you've typed stays put; other links open in a new tab. Picking a week you've already logged shows what you did, with an
   **Edit session** button; sessions can also be edited from History.
 - **Program editor:** workout days as cards. Movements come from a searchable list, so names can't
   be mistyped; each exercise has sets × reps and RPE per week. Days can be duplicated, which is
@@ -62,7 +64,8 @@ the weight on the belt.
 - **Phone-friendly:** home-screen install (iPhone and Android), light/dark theme, decimal commas
   accepted, no zooming into fields.
 - **Multiple users:** each person logged in through Cloudflare Access has their own program and
-  history. Movements are shared, and only admins can create, edit or delete them.
+  history. Movements are shared, and only admins can create, edit or delete them, or give them a
+  video link (YouTube or any other web page) showing how to do them.
 
 ## Deploying
 

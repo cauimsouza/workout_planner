@@ -5,6 +5,7 @@ from sqlmodel import Field, SQLModel
 class Movement(SQLModel, table=True):
     name: str = Field(primary_key=True)
     dip_belt: bool = Field(default=False)
+    video_url: str | None = None # Link to a video showing how to do it, e.g. on YouTube
 
 class MovementAlias(SQLModel, table=True):
     """A former name of a renamed movement, so data recorded under the old name still finds it.

@@ -387,6 +387,8 @@
     let navDirection = 'forward';
 
     const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>';
+    const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+    const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
     const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
     function sessionTop(right) {
@@ -687,6 +689,78 @@
         }).join('');
     }
 
+    // --- How-to videos ---
+
+    function videoUrlFor(movement) {
+        return (data.movements[movement] && data.movements[movement].video_url) || null;
+    }
+
+    // A YouTube link as an embeddable player URL, or null for other links.
+    // Handles youtube.com/watch?v=, youtu.be/, /shorts/, /live/ and /embed/, and a start time (t=1m30s).
+    function youtubeEmbed(url) {
+        let link;
+        try { link = new URL(url); } catch { return null; }
+        const host = link.hostname.replace(/^(www|m|music)\./, '');
+        let id = null;
+        if (host === 'youtu.be') id = link.pathname.split('/')[1];
+        else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+            if (link.pathname === '/watch') id = link.searchParams.get('v');
+            else id = (link.pathname.match(/^\/(?:shorts|live|embed|v)\/([^/]+)/) || [])[1];
+        }
+        if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
+        const time = link.searchParams.get('t') || link.searchParams.get('start') || '';
+        const parts = time.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+        const start = parts ? (Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0)) : 0;
+        return {
+            src: `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0${start ? `&start=${start}` : ''}`,
+            portrait: link.pathname.startsWith('/shorts/'),
+        };
+    }
+
+    // The video plays in a sheet over the exercise, so the values typed so far stay as they are.
+    function openVideo(url, title) {
+        const embed = youtubeEmbed(url);
+        if (!embed) {
+            window.open(url, '_blank', 'noopener');
+            return;
+        }
+        let sheet = document.getElementById('video-sheet');
+        if (!sheet) {
+            sheet = document.createElement('div');
+            sheet.id = 'video-sheet';
+            sheet.className = 'sheet-backdrop';
+            sheet.innerHTML = `
+                <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="video-title">
+                    <div class="sheet-head">
+                        <strong id="video-title"></strong>
+                        <button type="button" class="icon-button" id="video-close" aria-label="Close video">${CLOSE_ICON}</button>
+                    </div>
+                    <div class="video-frame" id="video-frame"></div>
+                    <a class="video-open" id="video-open" target="_blank" rel="noopener">Open in YouTube</a>
+                </div>`;
+            document.body.appendChild(sheet);
+            sheet.addEventListener('click', (event) => { if (event.target === sheet) closeVideo(); });
+            sheet.querySelector('#video-close').addEventListener('click', closeVideo);
+            document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !sheet.hidden) closeVideo(); });
+        }
+        sheet.querySelector('#video-title').textContent = title;
+        sheet.querySelector('#video-open').href = url;
+        const frame = sheet.querySelector('#video-frame');
+        frame.classList.toggle('portrait', embed.portrait);
+        frame.innerHTML = `<iframe src="${esc(embed.src)}" title="${esc(title)} video" allowfullscreen
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        sheet.hidden = false;
+        document.body.classList.add('sheet-open');
+    }
+
+    function closeVideo() {
+        const sheet = document.getElementById('video-sheet');
+        if (!sheet || sheet.hidden) return;
+        sheet.querySelector('#video-frame').innerHTML = ''; // Removing the player stops playback
+        sheet.hidden = true;
+        document.body.classList.remove('sheet-open');
+    }
+
     function sessionEyebrow() {
         return `${esc(active.day_name)} · Cycle ${active.cycle} · Week ${active.week} · ${formatDay(active.date)}`;
     }
@@ -714,6 +788,8 @@
 
         const chips = [`<span class="chip">${info.target.sets} × ${info.target.reps}</span>`];
         if (info.rpe !== null) chips.push(`<span class="chip">RPE ${fmt(info.rpe)}</span>`);
+        const videoUrl = videoUrlFor(movement);
+        if (videoUrl) chips.push(`<button type="button" class="chip video-chip" id="wz-video">${PLAY_ICON}Video</button>`);
 
         const tiles = [];
         if (info.refEntry) {
@@ -779,6 +855,8 @@
                 input.value = String(Math.round(value * 100) / 100);
             });
         });
+        const videoButton = root.querySelector('#wz-video');
+        if (videoButton) videoButton.addEventListener('click', () => openVideo(videoUrl, movement));
         const movementSelect = root.querySelector('#wz-movement');
         if (movementSelect) {
             movementSelect.addEventListener('change', () => renderStep(root, movementSelect.value));

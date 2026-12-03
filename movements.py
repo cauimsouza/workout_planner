@@ -44,10 +44,13 @@ def rename_movement(session: Session, old_name: str, new_name: str, dip_belt: bo
 
     target = session.get(Movement, target_name)
     if target is None:
-        target = Movement(name=target_name, dip_belt=movement.dip_belt if dip_belt is None else dip_belt)
+        target = Movement(name=target_name, dip_belt=movement.dip_belt if dip_belt is None else dip_belt,
+                          video_url=movement.video_url)
         session.add(target)
-    elif dip_belt is not None:
-        target.dip_belt = dip_belt
+    else:
+        if dip_belt is not None:
+            target.dip_belt = dip_belt
+        target.video_url = target.video_url or movement.video_url  # A merge keeps the existing movement's link, if it has one
     session.flush()
 
     for exercise in session.exec(select(Exercise).where(Exercise.exercise_name == old_name)).all():

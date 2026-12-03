@@ -55,7 +55,23 @@ def migrate_exercise_table():
         conn.exec_driver_sql(f'INSERT INTO exercise ({old_columns}) SELECT {old_columns} FROM _exercise_old')
         conn.exec_driver_sql('DROP TABLE _exercise_old')
 
+def migrate_movement_table():
+    '''Add the `video_url` column to a `movement` table created by an older version.
+
+    The database file is backed up first.
+    '''
+    with engine.connect() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql('PRAGMA table_info(movement)')}
+    if 'video_url' in columns:
+        return
+    backup = f'{db_file_name}.{datetime.now():%Y%m%d%H%M%S}.bak'
+    shutil.copy2(db_file_name, backup)
+    print(f'Adding movement.video_url (backup saved to {backup})')
+    with engine.begin() as conn:
+        conn.exec_driver_sql('ALTER TABLE movement ADD COLUMN video_url VARCHAR')
+
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
     migrate_exercise_table()
+    migrate_movement_table()
     seed_db()

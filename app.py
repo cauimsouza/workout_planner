@@ -503,10 +503,18 @@ def preview_movement_name(*,
         return {'name': standard, 'error': f'{existing} already exists.', 'existing': existing}
     return {'name': standard, 'error': None, 'existing': None}
 
+def clean_video_url(url: str | None) -> str | None:
+    """A movement's video link, trimmed, or None for none. Only web links are accepted."""
+    url = (url or '').strip() or None
+    if url is not None and not url.lower().startswith(('https://', 'http://')):
+        raise HTTPException(status_code=422, detail='The video link must start with https://.')
+    return url
+
 class MovementRenameIn(BaseModel):
     old_name: str
     new_name: str
     dip_belt: bool
+    video_url: str | None = PydanticField(default=None, max_length=500) # Link to a how-to video; ignored when merging into a movement that has one
     merge: bool = False # Confirms merging into an existing movement with the new name
 
 def require_admin(user: User):
@@ -536,8 +544,10 @@ def post_movement_rename(*,
     Renaming to the name of another movement merges the two, which must be confirmed with merge=true.
     """
     require_admin(current_user)
-    if session.get(Movement, data.old_name) is None:
+    movement = session.get(Movement, data.old_name)
+    if movement is None:
         raise HTTPException(status_code=404, detail='Movement not found')
+    movement.video_url = clean_video_url(data.video_url)
     try:
         new_name = normalize_movement_name(data.new_name)
     except InvalidMovementName as error:
@@ -575,6 +585,7 @@ def post_movement_delete(*,
 class MovementCreateIn(BaseModel):
     name: str
     dip_belt: bool = False
+    video_url: str | None = PydanticField(default=None, max_length=500)
 
 @app.post('/api/movements')
 def post_movement(*,
@@ -588,7 +599,8 @@ def post_movement(*,
         name = check_new_movement_name(session, data.name)
     except InvalidMovementName as error:
         raise HTTPException(status_code=422, detail=str(error))
-    add_movement(session, name, data.dip_belt)
+    movement = add_movement(session, name, data.dip_belt)
+    movement.video_url = clean_video_url(data.video_url)
     session.commit()
     return {'status': 'ok', 'name': name}
 
@@ -845,7 +857,7 @@ def get_program(*,
         'lightest_plate': LIGHTEST_PLATE,
         'bodyweight': session.get(User, current_user.id).bodyweight,
         'is_admin': current_user.is_admin,
-        'movements': {movement.name: {'dip_belt': movement.dip_belt} for movement in session.exec(select(Movement)).all()},
+        'movements': {movement.name: {'dip_belt': movement.dip_belt, 'video_url': movement.video_url} for movement in session.exec(select(Movement)).all()},
         'days': [{'id': day.id, 'name': day.name, 'weekday': day.weekday, 'slots': day.slots} for day in days],
         'sessions': [
             {

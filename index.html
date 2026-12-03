@@ -394,6 +394,49 @@
             font-weight: 600;
             white-space: nowrap;
         }
+        button.chip {
+            width: auto;
+            margin: 0;
+            border: none;
+            gap: 0.3rem;
+            line-height: inherit;
+            cursor: pointer;
+        }
+        button.chip:hover, button.chip:focus, button.chip:active {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+        .video-chip svg {
+            width: 0.8rem;
+            height: 0.8rem;
+        }
+        .video-frame {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background: #000;
+        }
+        .video-frame.portrait {
+            /* YouTube Shorts are vertical */
+            width: auto;
+            height: min(60vh, 34rem);
+            height: min(60dvh, 34rem);
+            aspect-ratio: 9 / 16;
+            margin: 0 auto;
+        }
+        .video-frame iframe {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+        .video-open {
+            align-self: center;
+            margin-top: 0.75rem;
+            font-size: 0.85rem;
+            color: var(--muted);
+        }
         .chip.neutral {
             background: color-mix(in srgb, var(--muted) 14%, transparent);
             color: var(--muted);
@@ -1502,6 +1545,11 @@
             from { transform: translateY(100%); }
             to { transform: none; }
         }
+        /* A fixed height, so the sheet doesn't shrink (and its top drop) as typing filters the list */
+        #movement-picker .sheet {
+            height: 80vh;
+            height: 80dvh;
+        }
         .sheet-head {
             display: flex;
             justify-content: space-between;
@@ -1579,14 +1627,38 @@
         .picker-hint.warn {
             color: var(--warn);
         }
+        /* The movement editor is a dialog near the middle of the screen, not a bottom sheet. Its top
+           stays put, so hints appearing while typing grow it downwards instead of moving it. */
+        #movement-editor {
+            align-items: flex-start;
+            padding: max(1rem, 12vh) 1rem 1rem;
+            padding-top: max(1rem, 12dvh);
+        }
+        #movement-editor .sheet {
+            max-width: 28rem;
+            max-height: calc(100vh - max(1rem, 12vh) - 1rem);
+            max-height: calc(100dvh - max(1rem, 12dvh) - 1rem);
+            overflow-y: auto;
+            padding-bottom: 1rem;
+            border-radius: 1.25rem;
+            animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        @keyframes dialog-in {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: none; }
+        }
         #movement-editor .sheet label {
             font-size: 0.9rem;
         }
-        #movement-editor .sheet input[type="text"] {
+        #movement-editor .sheet input[type="text"],
+        #movement-editor .sheet input[type="url"] {
             margin-bottom: 0;
         }
         .movement-editor-switch {
             margin: 0.75rem 0 1rem;
+        }
+        .movement-editor-video {
+            margin-bottom: 1rem;
         }
         .movement-editor-usage {
             font-size: 0.85rem;

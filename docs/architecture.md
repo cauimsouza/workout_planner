@@ -48,7 +48,7 @@ is (re)loaded.
 | Table | Key fields | Notes |
 | --- | --- | --- |
 | `user` | `email`, `bodyweight`, `is_admin` | Created on first login. Bodyweight is used for dip-belt movements. |
-| `movement` | `name` (primary key), `dip_belt` | Shared by all users; only admins create or rename them. Names follow `movement_names.py`. |
+| `movement` | `name` (primary key), `dip_belt`, `video_url` | Shared by all users; only admins create or rename them, or set the link to a how-to video. Names follow `movement_names.py`. |
 | `movementalias` | `old_name` (primary key), `movement_name` | Former names of renamed movements. Phones may upload sessions recorded under an old name, so the server looks them up here (`movements.resolve_movement`). |
 | `exercise` | `exercise_name`, `sets`, `reps`, `weight`, `rpe`, `bodyweight`, `created_at`, `session_id` | One logged exercise. `rpe` is optional. `bodyweight` is a snapshot, set only for dip-belt movements. `session_id` links it to a workout session, or is empty for one-off logs. |
 | `workoutday` | `user_id`, `name`, `weekday`, `slots` (JSON) | A day of the program. Each slot is `{movements: [...], sets, reps, week_targets, rpe_targets}`. The movements are alternatives. `week_targets` has `{sets, reps}` for each week of the cycle when they change from week to week, or is null (or missing) when `sets` and `reps` apply to every week; when present, `sets` and `reps` equal week 1's. `rpe_targets` has one value per week of the cycle, or is null. Days saved by older versions may have a single value meaning "every week". |
@@ -69,7 +69,8 @@ There is no migration framework. `SQLModel.metadata.create_all` creates missing 
 makes `rpe` nullable and adds `session_id` by rebuilding the table, because SQLite can't drop a
 NOT NULL constraint in place, and it copies the database file to `database.db.<timestamp>.bak`
 first. Further schema changes should follow the same pattern: detect the old shape, back up, change,
-and make a second run a no-op.
+and make a second run a no-op. `database.migrate_movement_table` is a smaller example: it adds the
+`movement.video_url` column.
 
 ## Offline
 
@@ -124,8 +125,8 @@ All routes need a logged-in user (Cloudflare Access).
 | `GET /api/movements/normalize?name=...&renaming=...` | Preview the standard form of a new or changed name, and which existing movement it clashes with |
 | `GET /api/movements/usage?name=...` | How many logged exercises (all users) and which workout days use a movement (admins) |
 | `POST /api/movements/delete` | Delete a movement nobody has logged, removing it from workout days: `{name}`. HTTP 409 with the reason if it has logged exercises or is the only exercise of a workout day (admins) |
-| `POST /api/movements` | Create a movement under the standard form of its name: `{name, dip_belt}` (admins) |
-| `POST /api/movements/rename` | Rename a movement and/or change its dip belt setting: `{old_name, new_name, dip_belt, merge}`. Answers `confirm_merge` if the new name belongs to another movement and `merge` isn't set (admins) |
+| `POST /api/movements` | Create a movement under the standard form of its name: `{name, dip_belt, video_url}` (admins) |
+| `POST /api/movements/rename` | Rename a movement and/or change its dip belt setting or video link: `{old_name, new_name, dip_belt, video_url, merge}`. A merge keeps the existing movement's video link if it has one. Answers `confirm_merge` if the new name belongs to another movement and `merge` isn't set (admins) |
 | `GET /progress?exercise_name=...&days=...` | Daily best estimated 1RM, for the chart |
 | `GET /api/sync`, `POST /api/sync` | Offline cache download, and replay of offline writes |
 
