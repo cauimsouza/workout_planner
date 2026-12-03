@@ -28,7 +28,8 @@ alternative movements, e.g. *Cable seated row* or *Chest supported rows*.
 you're in until you've done a workout day's week 4; its next session then starts the next cycle. The
 week is the furthest week reached so far, or the next one if you've already done this workout day
 that week. Missed sessions show up as *skipped* and can still be made up. You can always pick
-another week.
+another week, and **Start cycle N** on the start screen begins the next cycle early, at week 1
+(e.g. to restart after a break).
 
 **Suggested loads.** For each exercise, the app shows your **reference session** next to the
 inputs:

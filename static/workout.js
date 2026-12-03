@@ -139,10 +139,10 @@
         else data.sessions.push(session);
     }
 
-    // Cycle and week for a workout day. The cycle is never chosen by hand: it's the current
-    // one (the furthest reached so far) until this day has been done in its last week, and
-    // then the next one starts. The week is the furthest week reached, or the week after it
-    // if this day was already done in that week.
+    // Cycle and week for a workout day. The cycle is the current one (the furthest reached
+    // so far) until this day has been done in its last week, and then the next one starts;
+    // the start screen also lets the user start the next cycle early. The week is the
+    // furthest week reached, or the week after it if this day was already done in that week.
     function suggestCycleWeek(dayId) {
         const sessions = data.sessions;
         if (!sessions.length) return { cycle: 1, week: 1, isNew: true };
@@ -522,7 +522,10 @@
                 <h2 class="wz-title">${WEEKDAY_NAMES[todayWeekday]}<span class="wz-subtitle">${formatDay(todayISO())}</span></h2>
                 <div class="day-picker">${dayButtons}</div>
                 <div class="week-block">
-                    <div class="week-heading" id="wz-cycle-label"></div>
+                    <div class="week-heading">
+                        <span id="wz-cycle-label"></span>
+                        <button type="button" class="link-button neutral-link" id="wz-new-cycle" hidden></button>
+                    </div>
                     <div class="week-strip" id="wz-weeks" role="radiogroup" aria-label="Week of the cycle"></div>
                 </div>
                 <label class="wz-date-label" id="wz-date-label">Date ${window.dateFieldHtml('wz-date', todayISO())}</label>
@@ -535,6 +538,11 @@
         let cycle = 1;
         let isNewCycle = false;
         let week = 1;
+        // Start the next cycle now, before the current one has run its course. Kept while
+        // switching days, so every day of the new cycle starts from its week 1.
+        let startNewCycle = false;
+        let suggestedNewCycle = false; // The selected day moves on to a new cycle anyway
+        const currentCycle = () => (data.sessions.length ? Math.max(...data.sessions.map((s) => s.cycle)) : 1);
         const selectedDay = () => data.days.find((d) => d.id === selectedId);
 
         // One segment per week: done (this day already logged that week of the cycle), skipped
@@ -547,6 +555,10 @@
             const skipped = (w) => !done.has(w) && w < furthest;
             root.querySelector('#wz-cycle-label').innerHTML =
                 `Cycle ${cycle}${isNewCycle ? ' <span class="chip">new</span>' : ''} <span class="muted">· Week ${week} of ${weeks()}</span>`;
+            // Offer an early start only when the suggestion isn't a new cycle already.
+            const newCycleButton = root.querySelector('#wz-new-cycle');
+            newCycleButton.hidden = !data.sessions.length || suggestedNewCycle;
+            newCycleButton.textContent = startNewCycle ? `Stay in cycle ${currentCycle()}` : `Start cycle ${currentCycle() + 1}`;
             root.querySelector('#wz-weeks').innerHTML = Array.from({ length: weeks() }, (_, i) => {
                 const w = i + 1;
                 const state = w === week ? 'selected' : done.has(w) ? 'done' : skipped(w) ? 'skipped' : '';
@@ -602,12 +614,18 @@
                 button.setAttribute('aria-pressed', String(parseInt(button.dataset.day, 10) === id));
             });
             const suggestion = suggestCycleWeek(id);
-            cycle = suggestion.cycle;
-            isNewCycle = suggestion.isNew && data.sessions.length > 0;
-            week = suggestion.week;
+            suggestedNewCycle = suggestion.isNew;
+            const early = startNewCycle && !suggestion.isNew;
+            cycle = early ? currentCycle() + 1 : suggestion.cycle;
+            isNewCycle = early || (suggestion.isNew && data.sessions.length > 0);
+            week = early ? 1 : suggestion.week;
             renderWeeks();
             updatePreview();
         };
+        root.querySelector('#wz-new-cycle').addEventListener('click', () => {
+            startNewCycle = !startNewCycle;
+            selectDay(selectedId);
+        });
         root.querySelectorAll('.day-option').forEach((button) => {
             button.addEventListener('click', () => selectDay(parseInt(button.dataset.day, 10)));
         });

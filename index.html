@@ -534,8 +534,19 @@
             margin-bottom: 1rem;
         }
         .week-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 0.5rem;
             font-weight: 600;
             margin-bottom: 0.5rem;
+        }
+        .week-heading .link-button {
+            font-weight: 400;
+            white-space: nowrap;
+        }
+        .link-button.neutral-link:hover, .link-button.neutral-link:focus {
+            color: var(--accent);
         }
         .week-heading .muted {
             font-weight: 400;
