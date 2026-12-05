@@ -51,9 +51,10 @@ the weight on the belt.
   saved as you go, and a summary at the end compares your loads with the reference session and
   marks new best estimated 1RMs. Movements with a video link have a **Video** button: YouTube
   videos play in a panel over the exercise (from the link's start time, if it has one), so what
-  you've typed stays put; other links open in a new tab. If a machine is taken or missing,
-  **Change** lets you do another exercise of the session first (the current one comes right after
-  it) or do any other movement in its place, for that session only. **Pause** takes you back to the start
+  you've typed stays put; other links open in a new tab. If a machine is taken or missing, the
+  exercise counter opens the session's **Exercises**: drag them into another order, add one
+  anywhere, delete one, or tap one to do it now. **Change** does another movement in place of the
+  current one. Both change only that session, not your program. **Pause** takes you back to the start
   screen, where a card lets you resume the session where you left off, values typed on the current
   exercise included. Picking a week you've already logged shows what you did, with an
   **Edit session** button; sessions can also be edited from History.

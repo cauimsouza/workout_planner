@@ -537,7 +537,8 @@
     function closePicker() {
         const sheet = document.getElementById('movement-picker');
         if (sheet) sheet.hidden = true;
-        document.body.classList.remove('sheet-open');
+        // Another sheet may still be open below it (the session's Exercises sheet).
+        document.body.classList.toggle('sheet-open', Boolean(document.querySelector('.sheet-backdrop:not([hidden])')));
         pickerCallback = null;
     }
 
@@ -621,11 +622,11 @@
         pick(created.name);
     }
 
-    // After creating, renaming or deleting a movement: reload the program data, and let the
-    // movement dropdowns elsewhere on the page (hx-trigger="movements-changed") reload too.
-    // Shared with static/workout.js, which uses the picker to swap a movement mid-session.
+    // Shared with static/workout.js, which uses the picker to swap or add a movement mid-session.
     window.ProgramApp = { openPicker };
 
+    // After creating, renaming or deleting a movement: reload the program data, and let the
+    // movement dropdowns elsewhere on the page (hx-trigger="movements-changed") reload too.
     async function movementsChanged() {
         await app().refresh();
         document.body.dispatchEvent(new Event('movements-changed'));

@@ -42,11 +42,13 @@ deploy it, see the [README](../readme.md).
 `static/workout.js` exposes `window.WorkoutApp` (`getData`, `refresh`, `esc`, `fmt`) for
 `static/program.js`. It also fires a `program-data` event on `document` whenever the program data
 is (re)loaded. `static/program.js` exposes `window.ProgramApp.openPicker`, which the wizard uses
-to swap a movement mid-session.
+to swap or add a movement mid-session.
 
-**Changing an exercise mid-session** only changes the session in progress (`active.slots` is a
-snapshot of the day): *do now instead* moves another slot to the current position, and *another
-movement* adds the movement to the current slot's alternatives and records it as `slot.chosen`.
+**Changing exercises mid-session** only changes the session in progress (`active.slots` is a
+snapshot of the day). The Exercises sheet rearranges `active.slots` and `active.entries` together
+(`applyPlan`): the current exercise stays current wherever it moves, except that an exercise not
+done yet that is moved or added right before it becomes the current one. **Change** adds a movement
+to the current slot's alternatives and records it as `slot.chosen`.
 
 ## Data model
 

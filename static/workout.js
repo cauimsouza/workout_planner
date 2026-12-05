@@ -173,7 +173,7 @@
 
     // Most recent time a movement was logged anywhere (inside or outside sessions).
     function latestEntryFor(movement, excludeClientId) {
-        const entries = [...(data.recent_by_movement[movement] || [])];
+        const entries = (data.recent_by_movement[movement] || []).filter((e) => e.session_client_id !== excludeClientId);
         for (const s of data.sessions) {
             if (s.client_id === excludeClientId) continue;
             for (const e of s.entries) {
@@ -185,9 +185,11 @@
     }
 
     // Weight for a target reps/RPE using Brzycki's formula, as the Weight Recommendation does
-    // (best estimated 1RM of recent exercises with an RPE).
+    // (best estimated 1RM of recent exercises with an RPE). The session in progress is left out: what's
+    // logged in it may have been changed or deleted since the program data was loaded.
     function suggestWeight(movement, reps, rpe, extraEntries) {
-        const candidates = [...(data.recent_by_movement[movement] || []), ...extraEntries]
+        const recent = (data.recent_by_movement[movement] || []).filter((e) => e.session_client_id !== active.client_id);
+        const candidates = [...recent, ...extraEntries]
             .filter((e) => e.movement === movement && e.rpe !== null && e.rpe !== undefined);
         if (!candidates.length) return null;
         const oneRepMax = Math.max(...candidates.map((e) => {
@@ -803,86 +805,263 @@
         document.body.classList.remove('sheet-open');
     }
 
-    // --- Changing the exercise mid-session (e.g. the machine is taken, or the gym doesn't have it) ---
+    // --- Changing the session's exercises mid-workout (e.g. a machine is taken, or the gym doesn't have it) ---
+    // The Exercises sheet lists the whole session: drag to reorder, add one anywhere, delete one, or tap
+    // one to do it now. All of it changes only the session in progress (active.slots is a snapshot of the
+    // day), not the program.
 
-    // Two ways out: do another exercise of this session now (the current one comes right after it),
-    // or do another movement in place of this one. Both change only this session, not the program.
-    function openChangeSheet(movement) {
-        let sheet = document.getElementById('change-sheet');
-        if (!sheet) {
-            sheet = document.createElement('div');
-            sheet.id = 'change-sheet';
-            sheet.className = 'sheet-backdrop';
-            sheet.innerHTML = `
-                <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="change-title">
-                    <div class="sheet-head">
-                        <strong id="change-title">Change exercise</strong>
-                        <button type="button" class="icon-button" id="change-close" aria-label="Close">${CLOSE_ICON}</button>
-                    </div>
-                    <div class="sheet-scroll" id="change-body"></div>
-                </div>`;
-            document.body.appendChild(sheet);
-            sheet.addEventListener('click', (event) => { if (event.target === sheet) closeChangeSheet(); });
-            sheet.querySelector('#change-close').addEventListener('click', closeChangeSheet);
-            document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !sheet.hidden) closeChangeSheet(); });
-        }
-        const others = active.slots
-            .map((slot, i) => ({ slot, i }))
-            .filter(({ i }) => i !== active.index && !active.entries[i]);
-        const body = sheet.querySelector('#change-body');
-        body.innerHTML = `
-            ${others.length ? `
-                <div class="sheet-section">Do now instead</div>
-                <ul class="sheet-list">${others.map(({ slot, i }) => `
-                    <li><button type="button" class="sheet-item" data-slot="${i}">
-                        <span>${esc(slot.chosen || slot.movements[0])}${i < active.index ? ' <small>skipped</small>' : ''}</span>
-                        <small>${targetLabel(slot, active.week)}</small>
-                    </button></li>`).join('')}
-                </ul>
-                <p class="sheet-note muted">${esc(movement)} comes right after it.</p>` : ''}
-            <div class="sheet-section">Do another movement</div>
-            <ul class="sheet-list">
-                <li><button type="button" class="sheet-item" id="change-replace">
-                    <span>Choose a movement…</span><small>instead of ${esc(movement)}</small>
-                </button></li>
-            </ul>`;
-        body.querySelectorAll('[data-slot]').forEach((button) => {
-            button.addEventListener('click', () => {
-                closeChangeSheet();
-                doSlotNow(parseInt(button.dataset.slot, 10));
-            });
-        });
-        body.querySelector('#change-replace').addEventListener('click', () => {
-            closeChangeSheet();
-            if (!window.ProgramApp) return;
-            window.ProgramApp.openPicker(movement, replaceMovement, { title: `Instead of ${movement}` });
-        });
-        sheet.hidden = false;
-        document.body.classList.add('sheet-open');
+    const LIST_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>';
+    const HANDLE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+    const PLUS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+
+    let planStartSlot = null; // The current exercise when the sheet was opened
+    let planChanged = false;
+
+    // The session's exercises as {slot, entry} pairs, so a slot and what was logged for it move together.
+    function planOf() {
+        return active.slots.map((slot, i) => ({ slot, entry: active.entries[i] }));
     }
 
-    function closeChangeSheet() {
-        const sheet = document.getElementById('change-sheet');
+    // Apply a rearranged list. The current exercise stays current wherever it went (if it was deleted,
+    // the one that took its place does), and so do the values typed on it. An exercise not done yet that
+    // was moved or added right before the current one becomes the current one: "do this first".
+    function applyPlan(plan, moved) {
+        const hadEntries = active.entries.some(Boolean);
+        const oldIndex = active.index;
+        const currentSlot = active.slots[oldIndex];
+        const draftSlot = active.draft ? active.slots[active.draft.index] : null;
+        active.slots = plan.map((p) => p.slot);
+        active.entries = plan.map((p) => p.entry);
+        let index = active.slots.indexOf(currentSlot);
+        if (index < 0) index = Math.min(oldIndex, active.slots.length - 1);
+        const movedAt = moved ? active.slots.indexOf(moved) : -1;
+        if (movedAt >= 0 && movedAt === index - 1 && !active.entries[movedAt]) index = movedAt;
+        active.index = index;
+        if (active.draft) {
+            if (active.slots.indexOf(draftSlot) === index) active.draft.index = index;
+            else active.draft = null;
+        }
+        active.just_done = null;
+        // Exercises already uploaded may have moved or gone: upload the new list (nothing before the first).
+        if (hadEntries) saveActive();
+        else store(ACTIVE_KEY, active);
+        planChanged = true;
+    }
+
+    // The movement shown for an exercise: what was logged, else what's picked on screen, else the default.
+    function slotMovement(slot, i) {
+        const entry = active.entries[i];
+        if (entry) return entry.movement;
+        if (active.draft && active.draft.index === i) return active.draft.movement;
+        return slot.chosen || defaultMovement(slot);
+    }
+
+    function syncSheetOpen() {
+        document.body.classList.toggle('sheet-open', Boolean(document.querySelector('.sheet-backdrop:not([hidden])')));
+    }
+
+    function planSheet() {
+        let sheet = document.getElementById('plan-sheet');
+        if (sheet) return sheet;
+        sheet = document.createElement('div');
+        sheet.id = 'plan-sheet';
+        sheet.className = 'sheet-backdrop';
+        sheet.hidden = true;
+        sheet.innerHTML = `
+            <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+                <div class="sheet-head">
+                    <strong id="plan-title">Exercises</strong>
+                    <button type="button" class="icon-button" id="plan-close" aria-label="Close">${CLOSE_ICON}</button>
+                </div>
+                <p class="sheet-note muted">Drag to reorder. Tap an exercise to do it now.</p>
+                <div class="sheet-scroll" id="plan-scroll">
+                    <ol class="plan-list" id="plan-list"></ol>
+                    <button type="button" class="secondary outline plan-add" id="plan-add">${PLUS_ICON}Add exercise</button>
+                </div>
+            </div>`;
+        document.body.appendChild(sheet);
+        sheet.addEventListener('click', (event) => { if (event.target === sheet) closePlanSheet(); });
+        sheet.querySelector('#plan-close').addEventListener('click', closePlanSheet);
+        sheet.querySelector('#plan-add').addEventListener('click', () => addExercise(active.slots.length));
+        document.addEventListener('keydown', (event) => {
+            const picker = document.getElementById('movement-picker');
+            if (event.key === 'Escape' && !sheet.hidden && !(picker && !picker.hidden)) closePlanSheet();
+        });
+        return sheet;
+    }
+
+    function openPlanSheet() {
+        const sheet = planSheet();
+        planStartSlot = active.slots[active.index];
+        planChanged = false;
+        renderPlanList();
+        sheet.hidden = false;
+        syncSheetOpen();
+    }
+
+    function closePlanSheet() {
+        const sheet = document.getElementById('plan-sheet');
         if (!sheet || sheet.hidden) return;
         sheet.hidden = true;
-        document.body.classList.remove('sheet-open');
+        syncSheetOpen();
+        if (!planChanged) return;
+        // Slide in like a new screen only if another exercise is now the current one.
+        lastScreen = active.slots[active.index] === planStartSlot ? `step-${active.index}` : '';
+        render();
     }
 
-    // Move another exercise of the session to the current position; the current one moves down one.
-    function doSlotNow(from) {
-        const [slot] = active.slots.splice(from, 1);
-        const [entry] = active.entries.splice(from, 1);
-        const to = from < active.index ? active.index - 1 : active.index;
-        active.slots.splice(to, 0, slot);
-        active.entries.splice(to, 0, entry);
-        active.index = to;
-        active.draft = null;
-        active.just_done = null;
-        // Exercises already saved may have moved, so upload the new order (nothing to upload before the first).
-        if (active.entries.some(Boolean)) saveActive();
-        else store(ACTIVE_KEY, active);
-        lastScreen = ''; // Another exercise on the same step: slide it in like a new screen
-        render();
+    function renderPlanList() {
+        const list = document.getElementById('plan-list');
+        const count = active.slots.length;
+        list.innerHTML = active.slots.map((slot, i) => {
+            const entry = active.entries[i];
+            const name = slotMovement(slot, i);
+            const state = i === active.index ? 'current' : entry ? 'done' : i < active.index ? 'skipped' : '';
+            const detail = i === active.index ? `Now · ${targetLabel(slot, active.week)}`
+                : entry ? `${CHECK_ICON}${entryDetail(entry)}`
+                : i < active.index ? `Not done · ${targetLabel(slot, active.week)}`
+                : targetLabel(slot, active.week);
+            return `
+                <li class="plan-item ${state}" data-i="${i}">
+                    ${i > 0 ? `<button type="button" class="plan-insert" data-insert="${i}" aria-label="Add an exercise before ${esc(name)}">${PLUS_ICON}</button>` : ''}
+                    <span class="plan-handle" data-handle="${i}" aria-hidden="true">${HANDLE_ICON}</span>
+                    <button type="button" class="plan-main" data-go="${i}">
+                        <span class="plan-name">${esc(name)}</span>
+                        <small>${detail}</small>
+                    </button>
+                    <button type="button" class="icon-button small plan-delete" data-delete="${i}" aria-label="Delete ${esc(name)}"${count === 1 ? ' disabled' : ''}>${TRASH_ICON}</button>
+                </li>`;
+        }).join('');
+        list.querySelectorAll('[data-go]').forEach((button) => {
+            button.addEventListener('click', () => goToSlot(parseInt(button.dataset.go, 10)));
+        });
+        list.querySelectorAll('[data-delete]').forEach((button) => {
+            button.addEventListener('click', () => deleteSlot(parseInt(button.dataset.delete, 10)));
+        });
+        list.querySelectorAll('[data-insert]').forEach((button) => {
+            button.addEventListener('click', () => addExercise(parseInt(button.dataset.insert, 10)));
+        });
+        list.querySelectorAll('[data-handle]').forEach((handle) => {
+            handle.addEventListener('pointerdown', (event) => startDrag(event, handle));
+        });
+    }
+
+    // Tap: an exercise not done yet moves up to be done now (the current one comes right after it);
+    // a done one is shown again to change what was logged, as Back does.
+    function goToSlot(i) {
+        if (i !== active.index) {
+            if (active.entries[i]) {
+                active.index = i;
+                active.draft = null;
+                active.just_done = null;
+                store(ACTIVE_KEY, active);
+                planChanged = true;
+            } else {
+                const plan = planOf();
+                const [picked] = plan.splice(i, 1);
+                plan.splice(i < active.index ? active.index - 1 : active.index, 0, picked);
+                applyPlan(plan, picked.slot);
+            }
+        }
+        closePlanSheet();
+    }
+
+    function deleteSlot(i) {
+        if (active.slots.length <= 1) return;
+        const entry = active.entries[i];
+        if (entry && !confirm(`Delete ${entry.movement} and what you logged for it?`)) return;
+        const plan = planOf();
+        plan.splice(i, 1);
+        applyPlan(plan);
+        renderPlanList();
+    }
+
+    // Add a movement at position i, with the sets and reps it was last done with (else 3 × 8).
+    function addExercise(i) {
+        if (!window.ProgramApp) return;
+        window.ProgramApp.openPicker('', (name) => {
+            const last = latestEntryFor(name, active.client_id);
+            const slot = { movements: [name], sets: last ? last.sets : 3, reps: last ? last.reps : 8, week_targets: null, rpe_targets: null };
+            const plan = planOf();
+            plan.splice(i, 0, { slot, entry: null });
+            applyPlan(plan, slot);
+            syncSheetOpen();
+            renderPlanList();
+            const added = document.querySelector(`#plan-list [data-i="${active.slots.indexOf(slot)}"]`);
+            if (added) added.scrollIntoView({ block: 'nearest' });
+        }, { title: 'Add exercise' });
+    }
+
+    // Drag by the handle (mouse or touch). The row follows the pointer and the others make way; the list
+    // scrolls when the pointer nears its top or bottom edge.
+    function startDrag(event, handle) {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        const item = handle.closest('.plan-item');
+        const list = item.parentElement;
+        const scroller = document.getElementById('plan-scroll');
+        const from = parseInt(item.dataset.i, 10);
+        const grab = event.clientY - item.getBoundingClientRect().top;
+        let y = event.clientY;
+        let frame = 0;
+        try {
+            handle.setPointerCapture(event.pointerId);
+        } catch (e) {
+            // Not a live pointer (e.g. a synthetic event): moves still reach the handle.
+        }
+        list.classList.add('dragging');
+        item.classList.add('lifted');
+
+        const middle = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+        const place = () => {
+            let offset = 0;
+            for (let guard = 0; guard < 100; guard++) {
+                item.style.transform = '';
+                offset = y - grab - item.getBoundingClientRect().top;
+                const center = y - grab + item.offsetHeight / 2;
+                const prev = item.previousElementSibling;
+                const next = item.nextElementSibling;
+                if (prev && center < middle(prev)) list.insertBefore(item, prev);
+                else if (next && center > middle(next)) list.insertBefore(next, item);
+                else break;
+            }
+            item.style.transform = `translateY(${offset}px)`;
+        };
+        const tick = () => {
+            const box = scroller.getBoundingClientRect();
+            const edge = 48;
+            if (y < box.top + edge) scroller.scrollTop -= Math.ceil((box.top + edge - y) / 4);
+            else if (y > box.bottom - edge) scroller.scrollTop += Math.ceil((y - (box.bottom - edge)) / 4);
+            place();
+            frame = requestAnimationFrame(tick);
+        };
+        // Place the row on every move too, not only on the next frame, so a quick flick lands where it ends.
+        const move = (e) => {
+            y = e.clientY;
+            place();
+        };
+        const end = (e) => {
+            cancelAnimationFrame(frame);
+            if (e.type === 'pointerup') move(e);
+            handle.removeEventListener('pointermove', move);
+            handle.removeEventListener('pointerup', end);
+            handle.removeEventListener('pointercancel', end);
+            item.style.transform = '';
+            item.classList.remove('lifted');
+            list.classList.remove('dragging');
+            const order = [...list.children].map((li) => parseInt(li.dataset.i, 10));
+            // A cancelled drag (e.g. the system took over the gesture) puts everything back.
+            if (e.type === 'pointerup' && order.some((value, k) => value !== k)) {
+                const plan = planOf();
+                applyPlan(order.map((k) => plan[k]), plan[from].slot);
+            }
+            renderPlanList();
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', end);
+        handle.addEventListener('pointercancel', end);
+        frame = requestAnimationFrame(tick);
     }
 
     // Do another movement for the current exercise. It keeps the exercise's targets, and the
@@ -958,7 +1137,7 @@
         const isLast = active.index === total - 1;
 
         root.innerHTML = `
-            ${sessionTop(`<span class="wz-count">${active.index + 1}/${total}</span>
+            ${sessionTop(`<button type="button" class="plan-button" id="wz-plan" aria-label="Exercises: ${active.index + 1} of ${total}">${LIST_ICON}<span class="wz-count">${active.index + 1}/${total}</span></button>
                 <button type="button" class="icon-button" id="wz-pause" aria-label="Pause session" title="Pause">${PAUSE_ICON}</button>`)}
             <div class="wz-progress">${progressSegments()}</div>
             ${movementHtml}
@@ -1005,7 +1184,10 @@
         });
         const videoButton = root.querySelector('#wz-video');
         if (videoButton) videoButton.addEventListener('click', () => openVideo(videoUrl, movement));
-        root.querySelector('#wz-change').addEventListener('click', () => openChangeSheet(movement));
+        root.querySelector('#wz-plan').addEventListener('click', openPlanSheet);
+        root.querySelector('#wz-change').addEventListener('click', () => {
+            if (window.ProgramApp) window.ProgramApp.openPicker(movement, replaceMovement, { title: `Instead of ${movement}` });
+        });
         const movementSelect = root.querySelector('#wz-movement');
         if (movementSelect) {
             movementSelect.addEventListener('change', () => {

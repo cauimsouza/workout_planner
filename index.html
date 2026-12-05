@@ -1635,20 +1635,161 @@
             color: var(--muted);
             font-weight: 400;
         }
-        /* Change exercise sheet (static/workout.js) */
+        /* The session's Exercises sheet (static/workout.js). The movement picker opens over it. */
+        #movement-picker {
+            z-index: 60;
+        }
         .sheet-scroll {
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
         }
-        .sheet-section {
-            margin: 0.5rem 0 0.1rem;
+        .sheet-note {
+            margin: -0.25rem 0 0.5rem;
+            font-size: 0.85rem;
+        }
+        .plan-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            width: auto;
+            margin: 0;
+            padding: 0.3rem 0.7rem;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            color: var(--muted);
+            box-shadow: none;
+        }
+        .plan-button:hover, .plan-button:focus {
+            background: var(--surface-2);
+            color: inherit;
+        }
+        .plan-button svg {
+            width: 1rem;
+            height: 1rem;
+        }
+        .plan-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        .plan-item {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            margin: 0;
+            list-style: none;
+            border-bottom: 1px solid var(--line);
+            background: var(--surface);
+        }
+        .plan-item.lifted {
+            z-index: 2;
+            border-radius: 0.75rem;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+        }
+        .plan-handle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            align-self: stretch;
+            width: 2.25rem;
+            color: var(--muted);
+            cursor: grab;
+            touch-action: none; /* The handle drags the row instead of scrolling the list */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .plan-item.lifted .plan-handle {
+            cursor: grabbing;
+        }
+        .plan-handle svg {
+            width: 1.1rem;
+            height: 1.1rem;
+        }
+        .plan-main {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            align-items: flex-start;
+            min-width: 0;
+            margin: 0;
+            padding: 0.7rem 0.25rem;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            color: inherit;
+            text-align: left;
+            box-shadow: none;
+        }
+        .plan-main:hover, .plan-main:focus {
+            background: transparent;
+            color: inherit;
+        }
+        .plan-name {
+            font-weight: 500;
+        }
+        .plan-main small {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            color: var(--muted);
             font-size: 0.8rem;
+        }
+        .plan-main small svg {
+            width: 0.85rem;
+            height: 0.85rem;
+            color: var(--accent);
+        }
+        .plan-item.current .plan-name, .plan-item.current small {
+            color: var(--accent);
             font-weight: 600;
+        }
+        .plan-item.skipped .plan-name {
             color: var(--muted);
         }
-        .sheet-note {
-            margin: 0.4rem 0.25rem 0.75rem;
-            font-size: 0.85rem;
+        .plan-delete {
+            flex-shrink: 0;
+        }
+        /* Add between two exercises: a small + on the line between them, under the drag handles */
+        .plan-insert {
+            position: absolute;
+            top: 0;
+            left: 1.125rem;
+            z-index: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.6rem;
+            height: 1.6rem;
+            margin: 0;
+            padding: 0;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--surface);
+            color: var(--muted);
+            box-shadow: none;
+            transform: translate(-50%, -50%);
+        }
+        .plan-insert svg {
+            width: 0.85rem;
+            height: 0.85rem;
+        }
+        .plan-list.dragging .plan-insert {
+            visibility: hidden;
+        }
+        .plan-add {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            width: 100%;
+            margin: 0.75rem 0 0;
+        }
+        .plan-add svg {
+            width: 1rem;
+            height: 1rem;
         }
         .sheet-empty {
             padding: 1rem 0.25rem;
