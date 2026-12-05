@@ -389,7 +389,8 @@
     const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg>';
     const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
     const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-    const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    const SWAP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>';
+    const CHECK_ICON ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
     function sessionTop(right) {
         return `
@@ -802,6 +803,100 @@
         document.body.classList.remove('sheet-open');
     }
 
+    // --- Changing the exercise mid-session (e.g. the machine is taken, or the gym doesn't have it) ---
+
+    // Two ways out: do another exercise of this session now (the current one comes right after it),
+    // or do another movement in place of this one. Both change only this session, not the program.
+    function openChangeSheet(movement) {
+        let sheet = document.getElementById('change-sheet');
+        if (!sheet) {
+            sheet = document.createElement('div');
+            sheet.id = 'change-sheet';
+            sheet.className = 'sheet-backdrop';
+            sheet.innerHTML = `
+                <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="change-title">
+                    <div class="sheet-head">
+                        <strong id="change-title">Change exercise</strong>
+                        <button type="button" class="icon-button" id="change-close" aria-label="Close">${CLOSE_ICON}</button>
+                    </div>
+                    <div class="sheet-scroll" id="change-body"></div>
+                </div>`;
+            document.body.appendChild(sheet);
+            sheet.addEventListener('click', (event) => { if (event.target === sheet) closeChangeSheet(); });
+            sheet.querySelector('#change-close').addEventListener('click', closeChangeSheet);
+            document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !sheet.hidden) closeChangeSheet(); });
+        }
+        const others = active.slots
+            .map((slot, i) => ({ slot, i }))
+            .filter(({ i }) => i !== active.index && !active.entries[i]);
+        const body = sheet.querySelector('#change-body');
+        body.innerHTML = `
+            ${others.length ? `
+                <div class="sheet-section">Do now instead</div>
+                <ul class="sheet-list">${others.map(({ slot, i }) => `
+                    <li><button type="button" class="sheet-item" data-slot="${i}">
+                        <span>${esc(slot.chosen || slot.movements[0])}${i < active.index ? ' <small>skipped</small>' : ''}</span>
+                        <small>${targetLabel(slot, active.week)}</small>
+                    </button></li>`).join('')}
+                </ul>
+                <p class="sheet-note muted">${esc(movement)} comes right after it.</p>` : ''}
+            <div class="sheet-section">Do another movement</div>
+            <ul class="sheet-list">
+                <li><button type="button" class="sheet-item" id="change-replace">
+                    <span>Choose a movement…</span><small>instead of ${esc(movement)}</small>
+                </button></li>
+            </ul>`;
+        body.querySelectorAll('[data-slot]').forEach((button) => {
+            button.addEventListener('click', () => {
+                closeChangeSheet();
+                doSlotNow(parseInt(button.dataset.slot, 10));
+            });
+        });
+        body.querySelector('#change-replace').addEventListener('click', () => {
+            closeChangeSheet();
+            if (!window.ProgramApp) return;
+            window.ProgramApp.openPicker(movement, replaceMovement, { title: `Instead of ${movement}` });
+        });
+        sheet.hidden = false;
+        document.body.classList.add('sheet-open');
+    }
+
+    function closeChangeSheet() {
+        const sheet = document.getElementById('change-sheet');
+        if (!sheet || sheet.hidden) return;
+        sheet.hidden = true;
+        document.body.classList.remove('sheet-open');
+    }
+
+    // Move another exercise of the session to the current position; the current one moves down one.
+    function doSlotNow(from) {
+        const [slot] = active.slots.splice(from, 1);
+        const [entry] = active.entries.splice(from, 1);
+        const to = from < active.index ? active.index - 1 : active.index;
+        active.slots.splice(to, 0, slot);
+        active.entries.splice(to, 0, entry);
+        active.index = to;
+        active.draft = null;
+        active.just_done = null;
+        // Exercises already saved may have moved, so upload the new order (nothing to upload before the first).
+        if (active.entries.some(Boolean)) saveActive();
+        else store(ACTIVE_KEY, active);
+        lastScreen = ''; // Another exercise on the same step: slide it in like a new screen
+        render();
+    }
+
+    // Do another movement for the current exercise. It keeps the exercise's targets, and the
+    // planned movements stay in the dropdown to switch back.
+    function replaceMovement(name) {
+        const slot = active.slots[active.index];
+        if (!slot.movements.includes(name)) slot.movements.push(name);
+        slot.chosen = name;
+        active.draft = null; // Another movement gets its own load
+        store(ACTIVE_KEY, active);
+        const root = document.getElementById('workout-app');
+        if (root && document.getElementById('wz-form')) renderStep(root, name);
+    }
+
     function sessionEyebrow() {
         return `${esc(active.day_name)} · Cycle ${active.cycle} · Week ${active.week} · ${formatDay(active.date)}`;
     }
@@ -811,7 +906,7 @@
         const existing = active.entries[active.index];
         // Values typed on this exercise but not confirmed yet, kept across pausing and reloads.
         const draft = active.draft && active.draft.index === active.index ? active.draft : null;
-        const movement = chosenMovement || (draft ? draft.movement : existing ? existing.movement : defaultMovement(slot));
+        const movement = chosenMovement || (draft ? draft.movement : existing ? existing.movement : slot.chosen || defaultMovement(slot));
         const info = stepInfo(movement);
         const total = active.slots.length;
 
@@ -834,6 +929,7 @@
         if (info.rpe !== null) chips.push(`<span class="chip">RPE ${fmt(info.rpe)}</span>`);
         const videoUrl = videoUrlFor(movement);
         if (videoUrl) chips.push(`<button type="button" class="chip video-chip" id="wz-video">${PLAY_ICON}Video</button>`);
+        chips.push(`<button type="button" class="chip video-chip" id="wz-change">${SWAP_ICON}Change</button>`);
 
         const tiles = [];
         if (info.refEntry) {
@@ -909,10 +1005,12 @@
         });
         const videoButton = root.querySelector('#wz-video');
         if (videoButton) videoButton.addEventListener('click', () => openVideo(videoUrl, movement));
+        root.querySelector('#wz-change').addEventListener('click', () => openChangeSheet(movement));
         const movementSelect = root.querySelector('#wz-movement');
         if (movementSelect) {
             movementSelect.addEventListener('change', () => {
                 active.draft = null; // Another movement gets its own targets and load
+                slot.chosen = movementSelect.value;
                 store(ACTIVE_KEY, active);
                 renderStep(root, movementSelect.value);
             });

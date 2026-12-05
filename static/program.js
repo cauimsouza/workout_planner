@@ -623,6 +623,9 @@
 
     // After creating, renaming or deleting a movement: reload the program data, and let the
     // movement dropdowns elsewhere on the page (hx-trigger="movements-changed") reload too.
+    // Shared with static/workout.js, which uses the picker to swap a movement mid-session.
+    window.ProgramApp = { openPicker };
+
     async function movementsChanged() {
         await app().refresh();
         document.body.dispatchEvent(new Event('movements-changed'));
