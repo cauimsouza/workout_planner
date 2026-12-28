@@ -139,21 +139,17 @@
         else data.sessions.push(session);
     }
 
-    // Cycle and week for a workout day. The cycle is the current one (the furthest reached
-    // so far) until this day has been done in its last week, and then the next one starts;
-    // the start screen also lets the user start the next cycle early. The week is the
-    // furthest week reached, or the week after it if this day was already done in that week.
+    // Suggest a week in the current cycle. Advance one week when this day was already
+    // logged in the furthest week reached, stopping at the last week of the cycle.
     function suggestCycleWeek(dayId) {
         const sessions = data.sessions;
-        if (!sessions.length) return { cycle: 1, week: 1, isNew: true };
+        if (!sessions.length) return { cycle: 1, week: 1 };
         const latest = sessions.reduce((a, b) => (ordinal(b.cycle, b.week) > ordinal(a.cycle, a.week) ? b : a));
         const doneAlready = sessions.some(
             (s) => s.day_id === dayId && s.cycle === latest.cycle && s.week === latest.week
         );
-        if (!doneAlready) return { cycle: latest.cycle, week: latest.week, isNew: false };
-        return latest.week >= weeks()
-            ? { cycle: latest.cycle + 1, week: 1, isNew: true }
-            : { cycle: latest.cycle, week: latest.week + 1, isNew: false };
+        const week = doneAlready ? Math.min(latest.week + 1, weeks()) : latest.week;
+        return { cycle: latest.cycle, week };
     }
 
     // The session to take loads from: the previous week of this cycle, or week 1 of
@@ -563,42 +559,30 @@
         `;
 
         let cycle = 1;
-        let isNewCycle = false;
         let week = 1;
-        // Start the next cycle now, before the current one has run its course. Kept while
-        // switching days, so every day of the new cycle starts from its week 1.
+        // Keep the explicit cycle choice while switching workout days.
         let startNewCycle = false;
-        let suggestedNewCycle = false; // The selected day moves on to a new cycle anyway
-        const currentCycle = () => (data.sessions.length ? Math.max(...data.sessions.map((s) => s.cycle)) : 1);
         const selectedDay = () => data.days.find((d) => d.id === selectedId);
         const isPausedSession = (day) => Boolean(active) && active.day_id === day.id && active.cycle === cycle && active.week === week;
 
-        // One segment per week: done (this day already logged that week of the cycle), skipped
-        // (the program has moved past that week without this day being logged), selected, or upcoming.
+        // A filled circle marks a logged week. The selected week has its own outline.
         const renderWeeks = () => {
             const done = new Set(data.sessions
                 .filter((s) => s.day_id === selectedId && s.cycle === cycle)
                 .map((s) => s.week));
             const furthest = Math.max(0, ...data.sessions.filter((s) => s.cycle === cycle).map((s) => s.week));
-            const skipped = (w) => !done.has(w) && w < furthest;
             root.querySelector('#wz-cycle-label').innerHTML =
-                `Cycle ${cycle}${isNewCycle ? ' <span class="chip">new</span>' : ''} <span class="muted">· Week ${week} of ${weeks()}</span>`;
-            // Offer an early start only when the suggestion isn't a new cycle already.
+                `Cycle ${cycle}${startNewCycle ? ' <span class="chip">new</span>' : ''} <span class="muted">· Week ${week} of ${weeks()}</span>`;
             const newCycleButton = root.querySelector('#wz-new-cycle');
-            newCycleButton.hidden = !data.sessions.length || suggestedNewCycle;
-            newCycleButton.textContent = startNewCycle ? `Stay in cycle ${currentCycle()}` : `Start cycle ${currentCycle() + 1}`;
+            newCycleButton.hidden = !data.sessions.length;
+            newCycleButton.textContent = startNewCycle ? `Stay in cycle ${cycle - 1}` : `Start cycle ${cycle + 1}`;
             root.querySelector('#wz-weeks').innerHTML = Array.from({ length: weeks() }, (_, i) => {
                 const w = i + 1;
-                const state = w === week ? 'selected' : done.has(w) ? 'done' : skipped(w) ? 'skipped' : '';
-                const sub = w === week
-                    ? (done.has(w) ? 'logged' : 'now')
-                    : done.has(w) ? 'done' : skipped(w) ? 'skipped' : '';
+                const logged = done.has(w);
+                const status = logged ? ', logged' : w < furthest ? ', skipped' : '';
                 return `
-                    <button type="button" role="radio" class="week-seg ${state}" data-week="${w}"
-                            aria-checked="${w === week}" aria-label="Week ${w}${sub && w !== week ? `, ${sub}` : ''}">
-                        <span class="week-num">${done.has(w) && w !== week ? '✓' : w}</span>
-                        <span class="week-sub">${sub}</span>
-                    </button>`;
+                    <button type="button" role="radio" class="week-seg${logged ? ' done' : ''}" data-week="${w}"
+                            aria-checked="${w === week}" aria-label="Week ${w}${status}"></button>`;
             }).join('');
             root.querySelectorAll('.week-seg').forEach((button) => {
                 button.addEventListener('click', () => {
@@ -626,7 +610,7 @@
                 return;
             }
             if (logged) {
-                note.innerHTML = `<span class="chip best">Logged</span> on ${formatDay(logged.date)}`;
+                note.textContent = formatShortDay(logged.date);
                 root.querySelector('#wz-preview').innerHTML = logged.entries.map((e) => `
                     <li>
                         <span>${esc(e.movement)}</span>
@@ -651,11 +635,8 @@
                 button.setAttribute('aria-pressed', String(parseInt(button.dataset.day, 10) === id));
             });
             const suggestion = suggestCycleWeek(id);
-            suggestedNewCycle = suggestion.isNew;
-            const early = startNewCycle && !suggestion.isNew;
-            cycle = early ? currentCycle() + 1 : suggestion.cycle;
-            isNewCycle = early || (suggestion.isNew && data.sessions.length > 0);
-            week = early ? 1 : suggestion.week;
+            cycle = startNewCycle ? suggestion.cycle + 1 : suggestion.cycle;
+            week = startNewCycle ? 1 : suggestion.week;
             renderWeeks();
             updatePreview();
         };

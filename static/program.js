@@ -489,6 +489,14 @@
 
     let pickerCallback = null;
 
+    function fitPickerToViewport(sheet) {
+        const viewport = window.visualViewport;
+        if (!viewport || sheet.hidden) return;
+        // On iOS the keyboard changes the visual viewport while fixed elements still use the layout viewport.
+        sheet.style.setProperty('--picker-top', `${viewport.offsetTop}px`);
+        sheet.style.setProperty('--picker-height', `${viewport.height}px`);
+    }
+
     function pickerElement() {
         let sheet = document.getElementById('movement-picker');
         if (sheet) return sheet;
@@ -502,7 +510,7 @@
                     <strong id="picker-title">Choose movement</strong>
                     <button type="button" class="icon-button" id="picker-close" aria-label="Close">${ICONS.close}</button>
                 </div>
-                <input type="search" id="picker-search" placeholder="Search movements" autocomplete="off" autocapitalize="off" spellcheck="false">
+                <input type="search" id="picker-search" placeholder="Search movement" aria-label="Search movement" autocomplete="off" autocapitalize="off" spellcheck="false">
                 <ul class="sheet-list" id="picker-list"></ul>
                 <div class="sheet-create" id="picker-create" hidden>
                     <label><input type="checkbox" role="switch" id="picker-dip-belt"> Dip belt (load is added to bodyweight)</label>
@@ -516,6 +524,9 @@
         sheet.querySelector('#picker-search').addEventListener('input', renderPickerList);
         sheet.querySelector('#picker-create-button').addEventListener('click', createMovement);
         document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !sheet.hidden) closePicker(); });
+        const fit = () => fitPickerToViewport(sheet);
+        window.visualViewport?.addEventListener('resize', fit);
+        window.visualViewport?.addEventListener('scroll', fit);
         return sheet;
     }
 
@@ -531,7 +542,8 @@
         renderPickerList();
         sheet.hidden = false;
         document.body.classList.add('sheet-open');
-        search.focus();
+        fitPickerToViewport(sheet);
+        search.focus({ preventScroll: true });
     }
 
     function closePicker() {
@@ -624,6 +636,50 @@
 
     // Shared with static/workout.js, which uses the picker to swap or add a movement mid-session.
     window.ProgramApp = { openPicker };
+
+    // Keep the required select as the form value and as a fallback when program data isn't available.
+    const logMovement = document.getElementById('exercise_name');
+    const logPicker = document.getElementById('log-movement-picker');
+    const logMovementValue = document.getElementById('log-movement-value');
+    const logMovementLabel = document.getElementById('log-movement-label');
+    const logMovementError = document.getElementById('log-movement-error');
+
+    function updateLogMovementLabel() {
+        logMovementValue.textContent = logMovement.value || 'Choose movement';
+        logPicker.classList.toggle('empty', !logMovement.value);
+        logMovementError.hidden = true;
+    }
+
+    function updateLogMovementOptions() {
+        const program = data();
+        if (!program) {
+            logMovement.dispatchEvent(new Event('log-movements-fallback'));
+            return;
+        }
+        const current = logMovement.value;
+        const names = Object.keys(program.movements);
+        logMovement.replaceChildren(new Option('Choose movement', ''), ...names.map((name) => new Option(name, name)));
+        if (names.includes(current)) logMovement.value = current;
+        logMovement.hidden = true;
+        logMovementLabel.htmlFor = logPicker.id;
+        logPicker.hidden = false;
+        updateLogMovementLabel();
+    }
+
+    logPicker.addEventListener('click', () => {
+        openPicker(logMovement.value, (name) => {
+            logMovement.value = name;
+            updateLogMovementLabel();
+            logPicker.focus();
+        }, { allowCreate: false });
+    });
+    logMovement.addEventListener('invalid', (event) => {
+        if (logPicker.hidden) return;
+        event.preventDefault();
+        logMovementError.hidden = false;
+        logPicker.focus();
+    });
+    logMovement.form.addEventListener('reset', () => queueMicrotask(updateLogMovementLabel));
 
     // After creating, renaming or deleting a movement: reload the program data, and let the
     // movement dropdowns elsewhere on the page (hx-trigger="movements-changed") reload too.
@@ -926,6 +982,7 @@
 
     // workout.js loads (and reloads) the program data; show it unless an edit is in progress.
     document.addEventListener('program-data', () => {
+        updateLogMovementOptions();
         if (!editing) render();
     });
 })();

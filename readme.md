@@ -24,12 +24,11 @@ every week unless you switch an exercise to **varies by week** and give them for
 3 × 10, 4 × 8, 5 × 6, 2 × 5). An exercise can list
 alternative movements, e.g. *Cable seated row* or *Chest supported rows*.
 
-**Cycle and week.** The app tracks where you are without a calendar. The current cycle is the one
-you're in until you've done a workout day's week 4; its next session then starts the next cycle. The
-week is the furthest week reached so far, or the next one if you've already done this workout day
-that week. Missed sessions show up as *skipped* and can still be made up. You can always pick
-another week, and **Start cycle N** on the start screen begins the next cycle early, at week 1
-(e.g. to restart after a break).
+**Cycle and week.** The app suggests the furthest week you've reached in the current cycle, or the
+following week if you've already logged that workout and there's another week in the cycle. Once
+you've logged the final week for a workout, selecting it shows that logged session. Missed sessions
+show up as *skipped* and can still be made up by picking their week. Choose **Start cycle N** on
+the start screen to move to week 1 of the next cycle.
 
 **Suggested loads.** For each exercise, the app shows your **reference session** next to the
 inputs:
