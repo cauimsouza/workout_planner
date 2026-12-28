@@ -349,6 +349,29 @@
             background: color-mix(in srgb, var(--err) 12%, transparent);
             color: var(--err);
         }
+        #action-confirmation {
+            --confirmation-bar-height: var(--tabbar-height);
+            position: fixed;
+            inset-inline: 1rem;
+            bottom: calc(max(var(--confirmation-bar-height) + env(safe-area-inset-bottom, 0px), var(--confirmation-keyboard, 0px)) + 0.5rem);
+            z-index: 30;
+            width: auto;
+            max-width: 38rem;
+            margin: 0 auto;
+            pointer-events: none;
+        }
+        #action-confirmation:not(:empty) {
+            padding: 0.65rem 1rem;
+            border: 1px solid color-mix(in srgb, var(--ok) 28%, var(--surface));
+            border-radius: var(--pico-border-radius);
+            background: color-mix(in srgb, var(--ok) 12%, var(--surface));
+            color: var(--ok);
+            box-shadow: var(--shadow);
+            font-size: 0.95rem;
+        }
+        body.in-session[data-page="workout"] #action-confirmation {
+            --confirmation-bar-height: 5.5rem;
+        }
         .muted {
             color: var(--muted);
         }
@@ -874,7 +897,6 @@
             font-size: 0.85rem;
             margin: 0.75rem 0 0.25rem;
         }
-        .wizard-status.ok { color: var(--ok); }
         .wizard-status.offline { color: var(--warn); }
         .wizard-status.error { color: var(--err); }
         .wz-footer {
@@ -1133,13 +1155,6 @@
         }
         .wz-progress span.just-done::after {
             animation: seg-fill 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
-        }
-        .wizard-status.ok::before {
-            content: "✓";
-            display: inline-block;
-            margin-right: 0.35rem;
-            font-weight: 700;
-            animation: pop 0.35s ease-out;
         }
         .wz-done-icon {
             display: inline-flex;
@@ -1929,23 +1944,7 @@
         <section data-tab="log" hidden>
             <a href="#workout" class="back-link">‹ Workout</a>
             <article id="exercise-form">
-                <div id="success-message" role="status"></div>
-                <form hx-post="/exercises/"
-                      hx-swap="none"
-                      hx-on::after-request="if (event.target !== this) return;
-                          const status = document.getElementById('success-message');
-                          if (event.detail.failed) {
-                              status.innerHTML = event.detail.xhr.status === 422
-                                  ? '<div class=\'failure-message\'>Check the exercise fields and try again.</div>'
-                                  : '<div class=\'failure-message\'>Could not log the exercise. Try again.</div>';
-                          } else if (event.detail.successful) {
-                              this.reset();
-                              setDateField(document.getElementById('exercise_date'), todayISODate());
-                              status.innerHTML = '<div class=\'success-message\'>Exercise logged successfully!</div>';
-                              const message = status.firstElementChild;
-                              setTimeout(() => message.remove(), 3000);
-                              document.body.dispatchEvent(new Event('exercise-logged'));
-                          }">
+                <form hx-post="/exercises/" hx-swap="none" data-exercise-log="reset">
 
                     <div class="form-row">
                         <label>
@@ -1992,6 +1991,7 @@
                         </label>
                     </div>
 
+                    <div class="failure-message" data-log-error role="alert" hidden></div>
                     <button type="submit">Log exercise</button>
                 </form>
             </article>
@@ -2165,6 +2165,51 @@
             </a>
         </div>
     </nav>
+    <div id="action-confirmation" role="status" aria-atomic="true"></div>
+
+    <script>
+        (() => {
+            const confirmation = document.getElementById('action-confirmation');
+            const viewport = window.visualViewport;
+            let timer;
+
+            function positionConfirmation() {
+                if (!viewport) return;
+                const inset = Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+                confirmation.style.setProperty('--confirmation-keyboard', `${inset}px`);
+            }
+
+            window.showConfirmation = (text) => {
+                clearTimeout(timer);
+                positionConfirmation();
+                confirmation.textContent = text;
+                timer = setTimeout(() => { confirmation.textContent = ''; }, 4000);
+            };
+            viewport?.addEventListener('resize', positionConfirmation);
+            viewport?.addEventListener('scroll', positionConfirmation);
+
+            document.addEventListener('htmx:afterRequest', (event) => {
+                const form = event.target;
+                if (!form.matches('form[data-exercise-log]')) return;
+                const error = form.querySelector('[data-log-error]');
+                const { successful, xhr } = event.detail;
+                if (!successful || !xhr.responseText.includes('<p>Exercise logged</p>')) {
+                    error.textContent = xhr.status === 422
+                        ? 'Check the exercise fields and try again.'
+                        : 'Could not log the exercise. Try again.';
+                    error.hidden = false;
+                    return;
+                }
+                error.hidden = true;
+                if (form.dataset.exerciseLog === 'reset') {
+                    form.reset();
+                    setDateField(form.elements.exercise_date, todayISODate());
+                }
+                window.showConfirmation('Exercise logged successfully!');
+                document.body.dispatchEvent(new Event('exercise-logged'));
+            });
+        })();
+    </script>
 
     <!-- Dates: always shown as "4 Nov 2026", whatever the device's locale. -->
     <script>

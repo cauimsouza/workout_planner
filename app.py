@@ -387,9 +387,7 @@ def get_recommendation(*,
             <div class="tile-sub">for {reps} reps at RPE {format(rpe)}</div>
         </div>
     </div>
-    <form class="calc-log" hx-post="/exercises/"
-          hx-swap="none"
-          hx-on::after-request="if(event.detail.successful) {{ var el = this.querySelector('.rec-success'); el.innerHTML = '<div class=\\'success-message\\'>Exercise logged successfully!</div>'; setTimeout(() => el.innerHTML = '', 3000); document.body.dispatchEvent(new Event('exercise-logged')); }}">
+    <form class="calc-log" hx-post="/exercises/" hx-swap="none" data-exercise-log>
         <p class="calc-hint">Did this set? Adjust and log it:</p>
         <input type="hidden" name="exercise_name" value="{html.escape(exercise_name, quote=True)}">
         <div class="calc-grid">
@@ -398,7 +396,7 @@ def get_recommendation(*,
             <label>Load (kg) <input type="text" name="weight" value="{format(weight)}" required inputmode="decimal" autocomplete="off"></label>
             <label>RPE <input type="text" name="rpe" value="{format(rpe)}" required data-min="{MIN_RPE}" data-max="{MAX_RPE}" inputmode="decimal" autocomplete="off"></label>
         </div>
-        <div class="rec-success"></div>
+        <div class="failure-message" data-log-error role="alert" hidden></div>
         <button type="submit" class="secondary outline">Log this set</button>
     </form>
     """

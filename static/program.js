@@ -453,10 +453,11 @@
         }
         editing = null;
         dirty = false;
-        message = { text: `Saved ${payload.name}`, kind: 'ok' };
+        message = null;
         await app().refresh();
         render();
         window.scrollTo({ top: 0 });
+        window.showConfirmation(`Saved ${payload.name}`);
     }
 
     function duplicateDay() {
@@ -480,9 +481,10 @@
         const name = editing.name;
         editing = null;
         dirty = false;
-        message = { text: `Deleted ${name}`, kind: 'ok' };
+        message = null;
         await app().refresh();
         render();
+        window.showConfirmation(`Deleted ${name}`);
     }
 
     // --- Movement picker (bottom sheet) ---
@@ -825,10 +827,11 @@
         }
         sheet.hidden = true;
         document.body.classList.remove('sheet-open');
-        message = { text: `Created ${created.name}`, kind: 'ok' };
+        message = null;
         await movementsChanged();
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.showConfirmation(`Created ${created.name}`);
     }
 
     async function deleteMovement() {
@@ -851,10 +854,11 @@
             for (const slot of editing.slots) slot.movements = slot.movements.filter((m) => m !== name);
             editing.slots = editing.slots.filter((slot) => slot.movements.length);
         }
-        message = { text: `Deleted ${name}`, kind: 'ok' };
+        message = null;
         await movementsChanged();
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.showConfirmation(`Deleted ${name}`);
     }
 
     // Show the standard form of the new name, and whether it would merge into another movement.
@@ -961,13 +965,12 @@
                 slot.movements = [...new Set(slot.movements.map((name) => (name === old ? body.name : name)))];
             }
         }
-        message = {
-            text: body.merged ? `Merged ${old} into ${body.name}` : body.name !== old ? `Renamed ${old} to ${body.name}` : `Saved ${body.name}`,
-            kind: 'ok',
-        };
+        message = null;
         await movementsChanged();
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.showConfirmation(body.merged ? `Merged ${old} into ${body.name}`
+            : body.name !== old ? `Renamed ${old} to ${body.name}` : `Saved ${body.name}`);
     }
 
     document.addEventListener('click', (event) => {

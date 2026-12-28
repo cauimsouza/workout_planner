@@ -428,9 +428,7 @@ async function handleOfflineRecommendation(db, form) {
                 <div class="tile-sub">for ${targetReps} reps at RPE ${formatNumber(targetRpe)}</div>
             </div>
         </div>
-        <form class="calc-log" hx-post="/exercises/"
-              hx-swap="none"
-              hx-on::after-request="if(event.detail.successful) { var el = this.querySelector('.rec-success'); el.innerHTML = '<div class=\\'success-message\\'>Exercise logged successfully!</div>'; setTimeout(() => el.innerHTML = '', 3000); }">
+        <form class="calc-log" hx-post="/exercises/" hx-swap="none" data-exercise-log>
             <p class="calc-hint">Did this set? Adjust and log it:</p>
             <input type="hidden" name="exercise_name" value="${attr(exerciseName)}">
             <div class="calc-grid">
@@ -439,7 +437,7 @@ async function handleOfflineRecommendation(db, form) {
                 <label>Load (kg) <input type="text" name="weight" value="${weightRounded}" required inputmode="decimal" autocomplete="off"></label>
                 <label>RPE <input type="text" name="rpe" value="${formatNumber(targetRpe)}" required data-min="6" data-max="10" inputmode="decimal" autocomplete="off"></label>
             </div>
-            <div class="rec-success"></div>
+            <div class="failure-message" data-log-error role="alert" hidden></div>
             <button type="submit" class="secondary outline">Log this set</button>
         </form>
     `);

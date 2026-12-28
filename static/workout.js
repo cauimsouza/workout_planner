@@ -305,7 +305,8 @@
             uploaded = true;
         }
         if (uploaded) {
-            setStatus('Saved', 'ok');
+            if (status.kind === 'offline') setStatus('', '');
+            if (active && document.body.dataset.page === 'workout') window.showConfirmation('Saved');
             document.body.dispatchEvent(new Event('exercise-logged'));
             renderHistory();
         }
