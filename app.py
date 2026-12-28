@@ -4,6 +4,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Annotated
 
 from auth import verify_cf_access_token
 from models import Exercise, Movement, User, WorkoutDay, WorkoutSession
@@ -26,7 +27,7 @@ from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Reques
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel, Field as PydanticField
+from pydantic import BaseModel, BeforeValidator, Field as PydanticField
 from sqlmodel import Session, col, delete, select
 
 def format(number: float | None) -> str:
@@ -219,6 +220,16 @@ def put_bodyweight(
     session.refresh(user)
     return get_bodyweight_snippet(user.bodyweight)
 
+def blank_form_value_as_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalRpeFormValue = Annotated[
+    Annotated[float, PydanticField(ge=MIN_RPE, le=MAX_RPE)] | None,
+    BeforeValidator(blank_form_value_as_none),
+]
+
+
 @app.post('/exercises/', response_class=HTMLResponse)
 def create_exercise(
     *,
@@ -227,7 +238,7 @@ def create_exercise(
     exercise_name: str = Form(...),
     reps: int = Form(..., ge=MIN_REPS, le=MAX_REPS),
     weight: float = Form(...),
-    rpe: float = Form(..., ge=MIN_RPE, le=MAX_RPE),
+    rpe: Annotated[OptionalRpeFormValue, Form()] = None,
     sets: int = Form(default=DEFAULT_SETS, ge=MIN_SETS, le=MAX_SETS),
     exercise_date: date | None = Form(default=None)
 ):
@@ -440,12 +451,13 @@ async def api_sync_push(*,
             if name is None:
                 continue
             movement = session.get(Movement, name)
+            rpe = data.get('rpe')
             exercise = Exercise(
                 exercise_name=name,
                 sets=int(data.get('sets', DEFAULT_SETS)),
                 reps=int(data['reps']),
                 weight=float(data['weight']),
-                rpe=float(data['rpe']),
+                rpe=float(rpe) if rpe is not None else None,
                 user_id=current_user.id,
             )
             if movement and movement.dip_belt:

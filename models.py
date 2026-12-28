@@ -21,7 +21,7 @@ class ExerciseBase(SQLModel):
     sets: int = Field(default=3)
     reps: int
     weight: float
-    rpe: float | None = None # Optional for exercises logged in a workout session
+    rpe: float | None = None
 
 class ExerciseCreate(ExerciseBase):
     pass

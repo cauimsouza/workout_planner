@@ -324,7 +324,7 @@ async function handleOfflineCreateExercise(db, form) {
         sets: parseInt(form.sets || '3'),
         reps: parseInt(form.reps),
         weight: parseFloat(form.weight),
-        rpe: parseFloat(form.rpe),
+        rpe: form.rpe?.trim() ? parseFloat(form.rpe) : null,
         bodyweight: (movement && movement.dip_belt && bwRecord) ? bwRecord.value : null,
         created_at: new Date().toISOString(),
     };

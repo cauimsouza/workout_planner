@@ -1919,10 +1919,23 @@
         <section data-tab="log" hidden>
             <a href="#workout" class="back-link">‹ Workout</a>
             <article id="exercise-form">
-                <div id="success-message"></div>
+                <div id="success-message" role="status"></div>
                 <form hx-post="/exercises/"
                       hx-swap="none"
-                      hx-on::after-request="if(event.detail.successful && event.detail.xhr.responseURL.includes('/exercises/')) { this.reset(); setDateField(document.getElementById('exercise_date'), todayISODate()); document.getElementById('sets').value = 3; document.getElementById('success-message').innerHTML = '<div class=\'success-message\'>Exercise logged successfully!</div>'; setTimeout(() => document.getElementById('success-message').innerHTML = '', 3000); document.body.dispatchEvent(new Event('exercise-logged')); }">
+                      hx-on::after-request="if (event.target !== this) return;
+                          const status = document.getElementById('success-message');
+                          if (event.detail.failed) {
+                              status.innerHTML = event.detail.xhr.status === 422
+                                  ? '<div class=\'failure-message\'>Check the exercise fields and try again.</div>'
+                                  : '<div class=\'failure-message\'>Could not log the exercise. Try again.</div>';
+                          } else if (event.detail.successful) {
+                              this.reset();
+                              setDateField(document.getElementById('exercise_date'), todayISODate());
+                              status.innerHTML = '<div class=\'success-message\'>Exercise logged successfully!</div>';
+                              const message = status.firstElementChild;
+                              setTimeout(() => message.remove(), 3000);
+                              document.body.dispatchEvent(new Event('exercise-logged'));
+                          }">
 
                     <div class="form-row">
                         <label>
@@ -1958,8 +1971,8 @@
                             <input type="text" id="weight" name="weight" required data-min="0" placeholder="e.g., 50" inputmode="decimal" autocomplete="off">
                         </label>
                         <label>
-                            RPE
-                            <input type="text" id="rpe" name="rpe" required data-min="6" data-max="10" placeholder="6-10" inputmode="decimal" autocomplete="off">
+                            RPE <span class="muted">(optional)</span>
+                            <input type="text" id="rpe" name="rpe" data-min="6" data-max="10" placeholder="6-10" inputmode="decimal" autocomplete="off">
                         </label>
                     </div>
 
